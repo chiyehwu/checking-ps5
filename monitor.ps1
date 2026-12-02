@@ -399,26 +399,79 @@ function Check-PChome($cfg, $timeout) {
     return $results
 }
 
-function Check-GenericDirect($cfg, $scannerKey, $platformName, $timeout) {
+function Check-TVGame($cfg, $timeout) {
     $results = @()
-    $section = $cfg.discovery_scanners.$scannerKey
+    $section = $cfg.discovery_scanners.tvgame_direct_urls
     if (-not $section -or -not $section.enabled -or -not $section.items) { return $results }
     foreach ($item in $section.items) {
         $res = Invoke-SafeGet $item.url $DefaultHeaders $timeout
-        if (-not $res.ok -or (Test-WafBlocked $res.code $res.content)) {
+        if (-not $res.ok -or (-not $res.content.Contains('SalePageIndexViewModel') -and (Test-WafBlocked $res.code $res.content))) {
             $st = if (Test-WafBlocked $res.code $res.content) { 'BLOCKED' } else { 'ERROR' }
-            $note = if ($st -eq 'BLOCKED') { "網站 WAF/防機器人攔截 (HTTP $($res.code))，已略過不誤判" } else { $res.err }
-            $results += New-ItemResult $item.id $platformName $item.name $item.url $st $item.category $null $null $false $note
+            $note = if ($st -eq 'BLOCKED') { "網站 WAF 攔截 (HTTP $($res.code))，已略過不誤判" } else { $res.err }
+            $results += New-ItemResult $item.id '普雷伊' $item.name $item.url $st $item.category $null $null $false $note
             continue
         }
         $html = $res.content
-        $price = Parse-Price $html
+        $qty = $null
+        $qMatches = [regex]::Matches($html, '"SellingQty"\s*:\s*(\d+)')
+        if ($qMatches.Count -gt 0) {
+            $qty = 0
+            foreach ($qm in $qMatches) { $qty += [int]$qm.Groups[1].Value }
+        }
+        $price = if ($html -match '"Price"\s*:\s*(\d+(?:\.\d+)?)') { [int][double]$Matches[1] } else { $null }
+        $isComingSoon = ($html -match '"IsComingSoon"\s*:\s*true')
+        $isPreOrder = ($html -match '"SalePageKindDef"\s*:\s*"PreOrder"')
+
+        $status = 'OUT_OF_STOCK'
+        $note = '未讀到 SellingQty'
+        if ($null -ne $qty) {
+            if ($qty -gt 0 -and -not $isComingSoon) {
+                $status = if ($isPreOrder) { 'PREORDER' } else { 'IN_STOCK' }
+                $note = "庫存 $qty"
+            } else {
+                $status = 'OUT_OF_STOCK'
+                $note = if ($isComingSoon) { '尚未開賣' } else { '庫存 0' }
+            }
+        }
+        $results += New-ItemResult $item.id '普雷伊' $item.name $item.url $status $item.category $price $qty (Test-ContainsAny $item.name $cfg.bundle_keywords) $note
+    }
+    return $results
+}
+
+function Check-Momo($cfg, $timeout) {
+    $results = @()
+    $section = $cfg.discovery_scanners.momo_direct_urls
+    if (-not $section -or -not $section.enabled -or -not $section.items) { return $results }
+    $momoHdrs = @{}
+    foreach ($k in $DefaultHeaders.Keys) { $momoHdrs[$k] = $DefaultHeaders[$k] }
+    $momoHdrs['Referer'] = 'https://www.momoshop.com.tw/'
+
+    foreach ($item in $section.items) {
+        $res = Invoke-SafeGet $item.url $momoHdrs $timeout
+        if (-not $res.ok -or (Test-WafBlocked $res.code $res.content)) {
+            if ($item.url -match 'i_code=([A-Za-z0-9]+)') {
+                $mobHdrs = @{}
+                foreach ($k in $momoHdrs.Keys) { $mobHdrs[$k] = $momoHdrs[$k] }
+                $mobHdrs['User-Agent'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+                $res = Invoke-SafeGet "https://m.momoshop.com.tw/goods.momo?i_code=$($Matches[1])" $mobHdrs $timeout
+            }
+        }
+        if (-not $res.ok -or (Test-WafBlocked $res.code $res.content)) {
+            $st = if (Test-WafBlocked $res.code $res.content) { 'BLOCKED' } else { 'ERROR' }
+            $note = if ($st -eq 'BLOCKED') { "momo 防機器人攔截 (HTTP $($res.code))，已略過不誤判" } else { $res.err }
+            $results += New-ItemResult $item.id 'momo 購物網' $item.name $item.url $st $item.category $null $null $false $note
+            continue
+        }
+        $html = $res.content
+        $price = $null
+        if ($html -match '"price"\s*:\s*"?([\d,]+)"?') { $price = Parse-Price $Matches[1] }
+        elseif ($html -match 'NT\$\s*([\d,]+)') { $price = Parse-Price $Matches[1] }
         $status = 'OUT_OF_STOCK'
         $note = '未見可購買標記'
-        if ($html -match '售完補貨中|商品已售完|缺貨中|補貨通知') { $status = 'OUT_OF_STOCK'; $note = '缺貨' }
-        elseif ($html -match '立即預購|預購中') { $status = 'PREORDER'; $note = '預購' }
+        if ($html -match '售完補貨中|商品已售完|缺貨中|貨到通知|補貨通知') { $status = 'OUT_OF_STOCK'; $note = '售完/缺貨' }
+        elseif ($html -match '立即預購|預購中|登記預購') { $status = 'PREORDER'; $note = '預購' }
         elseif ($html -match '加入購物車|直接購買|立即購買') { $status = 'IN_STOCK'; $note = '可購買' }
-        $results += New-ItemResult $item.id $platformName $item.name $item.url $status $item.category $price $null (Test-ContainsAny $item.name $cfg.bundle_keywords) $note
+        $results += New-ItemResult $item.id 'momo 購物網' $item.name $item.url $status $item.category $price $null (Test-ContainsAny $item.name $cfg.bundle_keywords) $note
     }
     return $results
 }
@@ -468,8 +521,8 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
     $all += Check-AcerGaming $cfg $timeout
     $all += Check-Bahamut $cfg $timeout
     $all += Check-PChome $cfg $timeout
-    $all += Check-GenericDirect $cfg 'momo_direct_urls' 'momo 購物網' $timeout
-    $all += Check-GenericDirect $cfg 'tvgame_direct_urls' '普雷伊' $timeout
+    $all += Check-Momo $cfg $timeout
+    $all += Check-TVGame $cfg $timeout
 
     $state = @{}
     if (Test-Path $StatePath) {
