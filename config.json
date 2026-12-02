@@ -8,8 +8,8 @@
     "notify_on_price_drop": true,
     "notify_bundles": false,
     "max_prices": {
-      "ps5_slim_disc": 21500,
-      "ps5_slim_digital": 19500,
+      "ps5_slim_disc": 23000,
+      "ps5_slim_digital": 21000,
       "ps5_pro": 29500,
       "gta6_controller": 3200
     }
@@ -195,11 +195,55 @@
     },
     "momo_direct_urls": {
       "enabled": true,
-      "items": []
+      "items": [
+        {
+          "id": "momo_ps5_slim_disc",
+          "category": "ps5_slim_disc",
+          "name": "PS5 Slim 光碟版 (CFI-2118A01)",
+          "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14881502"
+        },
+        {
+          "id": "momo_ps5_slim_digital",
+          "category": "ps5_slim_digital",
+          "name": "PS5 Slim 數位版 (CFI-2118B01)",
+          "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14882040"
+        },
+        {
+          "id": "momo_gta6_black",
+          "category": "gta6_controller",
+          "name": "PS5 DualSense 手把 (GTA6 黑色限量版)",
+          "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15680084"
+        },
+        {
+          "id": "momo_ps5_pro",
+          "category": "ps5_pro",
+          "name": "PS5 Pro 2TB 主機",
+          "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00090920000126"
+        }
+      ]
     },
     "tvgame_direct_urls": {
       "enabled": true,
-      "items": []
+      "items": [
+        {
+          "id": "tvgame_ps5_slim_disc",
+          "category": "ps5_slim_disc",
+          "name": "PS5 Slim 光碟版 (CFI-2118A01)",
+          "url": "https://www.tvgame.com.tw/SalePage/Index/11359500"
+        },
+        {
+          "id": "tvgame_ps5_slim_digital",
+          "category": "ps5_slim_digital",
+          "name": "PS5 Slim 數位版 (CFI-2118B01)",
+          "url": "https://www.tvgame.com.tw/SalePage/Index/11359504"
+        },
+        {
+          "id": "tvgame_ps5_pro",
+          "category": "ps5_pro",
+          "name": "PS5 Pro 主機",
+          "url": "https://www.tvgame.com.tw/SalePage/Index/10306716"
+        }
+      ]
     }
   }
 }
