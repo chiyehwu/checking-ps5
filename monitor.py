@@ -650,16 +650,12 @@ def check_pchome(
     return results
 
 
-def check_generic_direct_list(
-    session: requests.Session,
-    cfg: Dict[str, Any],
-    scanner_key: str,
-    platform_name: str,
-    timeout: int,
+def check_tvgame(
+    session: requests.Session, cfg: Dict[str, Any], timeout: int
 ) -> List[Dict[str, Any]]:
-    """檢查 momo / 普雷伊等自訂商品直連網址，並嚴格偵測 WAF/403 避免誤判缺貨。"""
+    """檢查普雷伊 (91APP) 商品頁，直接讀取 ServerRenderData 中的 SellingQty 精準庫存。"""
     results: List[Dict[str, Any]] = []
-    section = cfg.get("discovery_scanners", {}).get(scanner_key, {})
+    section = cfg.get("discovery_scanners", {}).get("tvgame_direct_urls", {})
     if not section.get("enabled"):
         return results
 
@@ -670,25 +666,130 @@ def check_generic_direct_list(
         cat = item.get("category", "")
         try:
             r = session.get(url, headers=DEFAULT_HEADERS, timeout=timeout)
-            if is_waf_or_blocked(r.status_code, r.text):
+            if r.status_code != 200 or (
+                "SalePageIndexViewModel" not in r.text and is_waf_or_blocked(r.status_code, r.text)
+            ):
                 results.append(
                     make_result(
                         item_id,
-                        platform_name,
+                        "普雷伊",
                         name,
                         url,
                         "BLOCKED",
                         cat,
-                        note=f"網站 WAF/防機器人攔截 (HTTP {r.status_code})，已略過不誤判",
+                        note=f"網站 WAF 攔截 (HTTP {r.status_code})，已略過不誤判",
                     )
                 )
                 continue
+
             text = r.text
-            price = parse_price(text)
-            if any(k in text for k in ("售完補貨中", "商品已售完", "缺貨中", "補貨通知")):
+            qty: Optional[int] = None
+            qtys = [int(x) for x in re.findall(r'"SellingQty"\s*:\s*(\d+)', text)]
+            if qtys:
+                qty = sum(qtys)
+
+            price: Optional[int] = None
+            m_price = re.search(r'"Price"\s*:\s*(\d+(?:\.\d+)?)', text)
+            if m_price:
+                price = int(float(m_price.group(1)))
+
+            is_coming_soon = bool(re.search(r'"IsComingSoon"\s*:\s*true', text, re.I))
+            is_preorder = bool(re.search(r'"SalePageKindDef"\s*:\s*"PreOrder"', text, re.I))
+
+            if qty is not None:
+                if qty > 0 and not is_coming_soon:
+                    status = "PREORDER" if is_preorder else "IN_STOCK"
+                    note = f"庫存 {qty}"
+                else:
+                    status = "OUT_OF_STOCK"
+                    note = "庫存 0" if not is_coming_soon else "尚未開賣"
+            else:
                 status = "OUT_OF_STOCK"
-                note = "缺貨"
-            elif any(k in text for k in ("立即預購", "預購中")):
+                note = "未讀到 SellingQty"
+
+            results.append(
+                make_result(
+                    item_id=item_id,
+                    platform="普雷伊",
+                    name=name,
+                    url=url,
+                    status=status,
+                    category=cat,
+                    price=price,
+                    qty=qty,
+                    bundle=is_bundle(name, cfg.get("bundle_keywords", [])),
+                    note=note,
+                )
+            )
+        except Exception as exc:
+            results.append(
+                make_result(item_id, "普雷伊", name, url, "ERROR", cat, note=str(exc)[:120])
+            )
+    return results
+
+
+def check_momo(
+    session: requests.Session, cfg: Dict[str, Any], timeout: int
+) -> List[Dict[str, Any]]:
+    """檢查 momo 購物網商品直連頁，若遇 Akamai 403 誠實回報受防護不誤判。"""
+    results: List[Dict[str, Any]] = []
+    section = cfg.get("discovery_scanners", {}).get("momo_direct_urls", {})
+    if not section.get("enabled"):
+        return results
+
+    momo_headers = dict(DEFAULT_HEADERS)
+    momo_headers["Referer"] = "https://www.momoshop.com.tw/"
+
+    for item in section.get("items", []):
+        url = item["url"]
+        name = item["name"]
+        item_id = item["id"]
+        cat = item.get("category", "")
+        try:
+            r = session.get(url, headers=momo_headers, timeout=timeout)
+            if is_waf_or_blocked(r.status_code, r.text):
+                # 嘗試手機版直連端點一次
+                m_code = re.search(r"i_code=([A-Za-z0-9]+)", url)
+                if m_code:
+                    mob_url = f"https://m.momoshop.com.tw/goods.momo?i_code={m_code.group(1)}"
+                    mob_headers = dict(momo_headers)
+                    mob_headers["User-Agent"] = (
+                        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+                    )
+                    r = session.get(mob_url, headers=mob_headers, timeout=timeout)
+
+            if is_waf_or_blocked(r.status_code, r.text):
+                results.append(
+                    make_result(
+                        item_id,
+                        "momo 購物網",
+                        name,
+                        url,
+                        "BLOCKED",
+                        cat,
+                        note=f"momo 防機器人攔截 (HTTP {r.status_code})，已略過不誤判",
+                    )
+                )
+                continue
+
+            text = r.text
+            price = None
+            for pat in (
+                r'"price"\s*:\s*"?([\d,]+)"?',
+                r'class="seoPrice"[^>]*>([\d,]+)',
+                r"NT\$\s*([\d,]+)",
+            ):
+                m_p = re.search(pat, text)
+                if m_p:
+                    price = parse_price(m_p.group(1))
+                    if price:
+                        break
+
+            if any(k in text for k in ("售完補貨中", "商品已售完", "缺貨中", "貨到通知", "補貨通知")):
+                status = "OUT_OF_STOCK"
+                note = "售完/缺貨"
+            elif any(k in text for k in ("立即預購", "預購中", "登記預購")):
                 status = "PREORDER"
                 note = "預購"
             elif any(k in text for k in ("加入購物車", "直接購買", "立即購買")):
@@ -697,10 +798,11 @@ def check_generic_direct_list(
             else:
                 status = "OUT_OF_STOCK"
                 note = "未見可購買標記"
+
             results.append(
                 make_result(
                     item_id=item_id,
-                    platform=platform_name,
+                    platform="momo 購物網",
                     name=name,
                     url=url,
                     status=status,
@@ -712,7 +814,7 @@ def check_generic_direct_list(
             )
         except Exception as exc:
             results.append(
-                make_result(item_id, platform_name, name, url, "ERROR", cat, note=str(exc)[:120])
+                make_result(item_id, "momo 購物網", name, url, "ERROR", cat, note=str(exc)[:120])
             )
     return results
 
@@ -806,12 +908,8 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
     all_items.extend(check_acergaming(session, cfg, timeout))
     all_items.extend(check_bahamut(session, cfg, timeout))
     all_items.extend(check_pchome(session, cfg, timeout))
-    all_items.extend(
-        check_generic_direct_list(session, cfg, "momo_direct_urls", "momo 購物網", timeout)
-    )
-    all_items.extend(
-        check_generic_direct_list(session, cfg, "tvgame_direct_urls", "普雷伊", timeout)
-    )
+    all_items.extend(check_momo(session, cfg, timeout))
+    all_items.extend(check_tvgame(session, cfg, timeout))
 
     state = load_json(STATE_PATH, {})
     settings = cfg.get("settings", {})
