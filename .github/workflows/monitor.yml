@@ -1,0 +1,63 @@
+name: PS5 & GTA6 Controller Stock Monitor
+
+on:
+  schedule:
+    # GitHub Actions 支援最快每 5 分鐘觸發一次
+    # 每次觸發內建每 30 秒輪詢 8 輪（約覆蓋 4 分鐘），達成高頻不漏單
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: '本次手動執行要掃描幾輪（預設 1 輪）'
+        required: false
+        default: '1'
+      test_notify:
+        description: '是否強制發送一則 Telegram 測試通知'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: ps5-stock-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore previous state cache
+        uses: actions/cache@v4
+        with:
+          path: state.json
+          key: ps5-state-${{ github.run_id }}
+          restore-keys: |
+            ps5-state-
+
+      - name: Run PS5 stock monitor
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ACERGAMING_COOKIE: ${{ secrets.ACERGAMING_COOKIE }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            EXTRA=""
+            if [ "${{ inputs.test_notify }}" = "true" ]; then
+              EXTRA="--test-notify"
+            fi
+            python monitor.py --rounds "${{ inputs.rounds }}" --interval 30 $EXTRA
+          else
+            python monitor.py --rounds 8 --interval 30
+          fi
