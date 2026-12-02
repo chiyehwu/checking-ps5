@@ -507,17 +507,17 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
 
         if ($canNotify) {
             if ($item.status -eq 'IN_STOCK' -and $cfg.settings.notify_on_in_stock -and $prevStatus -ne 'IN_STOCK') {
-                $reason = '補貨開賣'
+                $reason = '現貨開賣'
             } elseif ($item.status -eq 'PREORDER' -and $cfg.settings.notify_on_preorder -and $prevStatus -ne 'PREORDER') {
                 $reason = '開放預購'
-            } elseif ($cfg.settings.notify_on_price_drop -and $prevPrice -and $item.price -and ([int]$item.price -lt [int]$prevPrice)) {
-                $reason = "降價 ($prevPrice -> $($item.price))"
+            } elseif ($cfg.settings.notify_on_price_drop -and $item.status -eq 'IN_STOCK' -and $prevPrice -and $item.price -and ([int]$item.price -lt [int]$prevPrice)) {
+                $reason = "現貨降價 ($prevPrice -> $($item.price))"
             }
         }
 
         if ($reason) {
             $qtyTxt = if ($null -ne $item.qty) { "（庫存：$($item.qty)）" } else { '' }
-            $alerts += "[$reason] $($item.platform)`n商品: $($item.name)$bundleTag`n價格: $priceStr$qtyTxt`n連結: $($item.url)"
+            $alerts += "【$($item.platform)】$reason`n商品: $($item.name)$bundleTag`n價格: $priceStr$qtyTxt`n連結: $($item.url)"
         }
 
         if ($item.status -in @('IN_STOCK', 'PREORDER', 'OUT_OF_STOCK')) {
@@ -538,11 +538,42 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
     } | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $ReportDir 'latest_report.json') -Encoding UTF8
 
     if ($alerts.Count -gt 0) {
-        $msg = "PS5 / GTA6 手把監控通知！`n`n" + ($alerts -join "`n`n")
+        $msg = "PS5 / GTA6 手把現貨通知！`n`n" + ($alerts -join "`n`n")
         Send-Telegram $msg | Out-Null
     } elseif ($forceNotify) {
-        $avail = ($all | Where-Object { $_.status -in @('IN_STOCK', 'PREORDER') }).Count
-        Send-Telegram "PS5 監控測試通知 ($nowStr)`n本次巡檢 $($all.Count) 筆目標，目前可買/預購：$avail 筆。" | Out-Null
+        $inStock = @($all | Where-Object { $_.status -eq 'IN_STOCK' })
+        $eligible = @()
+        $filtered = @()
+        foreach ($x in $inStock) {
+            $skip = $null
+            if ($x.bundle -and -not $cfg.settings.notify_bundles) { $skip = '綁片/同捆組' }
+            else {
+                $mp = if ($x.category -and $cfg.settings.max_prices.PSObject.Properties[$x.category]) { [int]$cfg.settings.max_prices.($x.category) } else { $null }
+                if ($mp -and $x.price -and ([int]$x.price -gt $mp)) { $skip = "高於上限 NT`$$mp" }
+            }
+            $pStr = if ($x.price) { "NT`$$([int]$x.price)" } else { '價格未知' }
+            $qStr = if ($null -ne $x.qty) { "（庫存 $($x.qty)）" } else { '' }
+            if ($skip) {
+                $filtered += "• 【$($x.platform)】$($x.name)`n  $pStr$qStr（已過濾：$skip）`n  $($x.url)"
+            } else {
+                $eligible += "• 【$($x.platform)】$($x.name)`n  $pStr$qStr`n  $($x.url)"
+            }
+        }
+        $lines = @(
+            "PS5 監控測試通知 ($nowStr)",
+            "本次巡檢 $($all.Count) 筆（僅通知可買現貨，已關閉預購通知）"
+        )
+        if ($eligible.Count -gt 0) {
+            $lines += "`n符合條件的現貨（$($eligible.Count) 筆）："
+            $lines += ($eligible | Select-Object -First 8)
+        } else {
+            $lines += "`n目前尚無符合原價／非綁片條件的現貨（各平台一補貨會立即通知）。"
+        }
+        if ($filtered.Count -gt 0) {
+            $lines += "`n其他平台有貨但已自動過濾（$($filtered.Count) 筆，平常不會吵你）："
+            $lines += ($filtered | Select-Object -First 6)
+        }
+        Send-Telegram ($lines -join "`n") | Out-Null
     }
 }
 
