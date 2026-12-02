@@ -748,6 +748,8 @@ def should_notify(
     item: Dict[str, Any], prev: Optional[Dict[str, Any]], settings: Dict[str, Any]
 ) -> Optional[str]:
     status = item["status"]
+    if status == "PREORDER" and not settings.get("notify_on_preorder", False):
+        return None
     if status not in ("IN_STOCK", "PREORDER"):
         return None
     if item["bundle"] and not settings.get("notify_bundles", False):
@@ -761,17 +763,27 @@ def should_notify(
 
     if status == "IN_STOCK" and settings.get("notify_on_in_stock", True):
         if prev_status != "IN_STOCK":
-            return "補貨開賣"
-    if status == "PREORDER" and settings.get("notify_on_preorder", True):
+            return "現貨開賣"
+    if status == "PREORDER" and settings.get("notify_on_preorder", False):
         if prev_status != "PREORDER":
             return "開放預購"
     if (
         settings.get("notify_on_price_drop", True)
+        and status == "IN_STOCK"
         and prev_price
         and item["price"]
         and item["price"] < prev_price
     ):
-        return f"降價 ({prev_price:,} -> {item['price']:,})"
+        return f"現貨降價 ({prev_price:,} -> {item['price']:,})"
+    return None
+
+
+def filter_skip_reason(item: Dict[str, Any], settings: Dict[str, Any]) -> Optional[str]:
+    if item["bundle"] and not settings.get("notify_bundles", False):
+        return "綁片/同捆組"
+    max_price = (settings.get("max_prices") or {}).get(item["category"])
+    if max_price and item["price"] and item["price"] > max_price:
+        return f"高於上限 NT${max_price:,}"
     return None
 
 
@@ -817,7 +829,7 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
         reason = should_notify(item, prev, settings)
         if reason:
             alerts.append(
-                f"🔥 [{reason}] {item['platform']}\n"
+                f"🔥 【{item['platform']}】{reason}\n"
                 f"📦 {item['name']}{bundle_tag}\n"
                 f"💰 {price_str}"
                 + (f"（庫存：{item['qty']}）" if item["qty"] is not None else "")
@@ -839,14 +851,40 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
     )
 
     if alerts:
-        msg = "🎮 PS5 / GTA6 手把監控通知！\n\n" + "\n\n".join(alerts)
+        msg = "🎮 PS5 / GTA6 手把現貨通知！\n\n" + "\n\n".join(alerts)
         send_telegram(msg)
     elif force_notify:
-        in_stock_count = sum(1 for x in all_items if x["status"] in ("IN_STOCK", "PREORDER"))
-        send_telegram(
-            f"✅ PS5 監控測試通知 ({now_tw_str()})\n"
-            f"本次巡檢 {len(all_items)} 筆目標，目前可買/預購：{in_stock_count} 筆。"
-        )
+        in_stock_items = [x for x in all_items if x["status"] == "IN_STOCK"]
+        eligible = []
+        filtered = []
+        for x in in_stock_items:
+            skip = filter_skip_reason(x, settings)
+            p_str = f"NT${x['price']:,}" if x["price"] else "價格未知"
+            q_str = f"（庫存 {x['qty']}）" if x["qty"] is not None else ""
+            if skip:
+                filtered.append(
+                    f"• 【{x['platform']}】{x['name']}\n  {p_str}{q_str}（已過濾：{skip}）\n  {x['url']}"
+                )
+            else:
+                eligible.append(
+                    f"• 【{x['platform']}】{x['name']}\n  {p_str}{q_str}\n  {x['url']}"
+                )
+
+        lines = [
+            f"✅ PS5 監控測試通知 ({now_tw_str()})",
+            f"本次巡檢 {len(all_items)} 筆（僅通知可買現貨，已關閉預購通知）",
+        ]
+        if eligible:
+            lines.append(f"\n🔥 符合條件的現貨（{len(eligible)} 筆）：")
+            lines.extend(eligible[:8])
+        else:
+            lines.append("\n目前尚無符合原價／非綁片條件的現貨（各平台一補貨會立即通知）。")
+
+        if filtered:
+            lines.append(f"\nℹ️ 其他平台有貨但已自動過濾（{len(filtered)} 筆，平常不會吵你）：")
+            lines.extend(filtered[:6])
+
+        send_telegram("\n".join(lines))
 
     return all_items
 
