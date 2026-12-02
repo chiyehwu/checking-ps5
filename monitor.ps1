@@ -582,17 +582,14 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
         }
     }
 
-    $state | ConvertTo-Json -Depth 5 | Set-Content -Path $StatePath -Encoding UTF8
-    New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
-    @{
-        checked_at = $nowStr
-        count      = $all.Count
-        items      = $all
-    } | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $ReportDir 'latest_report.json') -Encoding UTF8
+    $nowUnix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $hbMin = if ($cfg.settings.heartbeat_interval_minutes) { [int]$cfg.settings.heartbeat_interval_minutes } else { 0 }
+    $lastHb = if ($state['_meta'] -and $state['_meta'].last_heartbeat_ts) { [long]$state['_meta'].last_heartbeat_ts } else { 0 }
+    $shouldHb = ($hbMin -gt 0) -and ($alerts.Count -eq 0) -and (-not $forceNotify) -and (($nowUnix - $lastHb) -ge ($hbMin * 60))
 
     if ($alerts.Count -gt 0) {
         $msg = "PS5 / GTA6 手把現貨通知！`n`n" + ($alerts -join "`n`n")
-        Send-Telegram $msg | Out-Null
+        if (Send-Telegram $msg) { $lastHb = $nowUnix }
     } elseif ($forceNotify) {
         $inStock = @($all | Where-Object { $_.status -eq 'IN_STOCK' })
         $eligible = @()
@@ -614,7 +611,7 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
         }
         $lines = @(
             "PS5 監控測試通知 ($nowStr)",
-            "本次巡檢 $($all.Count) 筆（僅通知可買現貨，已關閉預購通知）"
+            "本次巡檢 $($all.Count) 筆（僅通知可買現貨，已開啟每 $hbMin 分鐘報平安）"
         )
         if ($eligible.Count -gt 0) {
             $lines += "`n符合條件的現貨（$($eligible.Count) 筆）："
@@ -626,8 +623,28 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
             $lines += "`n其他平台有貨但已自動過濾（$($filtered.Count) 筆，平常不會吵你）："
             $lines += ($filtered | Select-Object -First 6)
         }
-        Send-Telegram ($lines -join "`n") | Out-Null
+        if (Send-Telegram ($lines -join "`n")) { $lastHb = $nowUnix }
+    } elseif ($shouldHb) {
+        $okPlats = @($all | Where-Object { $_.status -in @('IN_STOCK', 'PREORDER', 'OUT_OF_STOCK') } | Select-Object -ExpandProperty platform -Unique)
+        $blkPlats = @($all | Where-Object { $_.status -eq 'BLOCKED' } | Select-Object -ExpandProperty platform -Unique)
+        $hbLines = @(
+            "PS5 雲端監控每小時報平安 ($nowStr)",
+            "運作正常（共巡檢 $($all.Count) 筆，每 30 秒掃描中）",
+            "• 正常抓貨：$($okPlats -join ' / ')"
+        )
+        if ($blkPlats.Count -gt 0) { $hbLines += "• 防護略過：$($blkPlats -join ' / ')" }
+        $hbLines += "• 一有原價現貨會立刻單獨推播！"
+        if (Send-Telegram ($hbLines -join "`n")) { $lastHb = $nowUnix }
     }
+
+    $state['_meta'] = @{ last_heartbeat_ts = $lastHb }
+    $state | ConvertTo-Json -Depth 5 | Set-Content -Path $StatePath -Encoding UTF8
+    New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+    @{
+        checked_at = $nowStr
+        count      = $all.Count
+        items      = $all
+    } | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $ReportDir 'latest_report.json') -Encoding UTF8
 }
 
 Load-DotEnv $EnvPath
