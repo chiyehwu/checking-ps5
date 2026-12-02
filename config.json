@@ -4,7 +4,7 @@
     "github_actions_rounds": 8,
     "request_timeout_seconds": 15,
     "notify_on_in_stock": true,
-    "notify_on_preorder": true,
+    "notify_on_preorder": false,
     "notify_on_price_drop": true,
     "notify_bundles": false,
     "max_prices": {
