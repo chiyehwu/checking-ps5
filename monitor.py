@@ -912,6 +912,7 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
     all_items.extend(check_tvgame(session, cfg, timeout))
 
     state = load_json(STATE_PATH, {})
+    meta = state.get("_meta") if isinstance(state.get("_meta"), dict) else {}
     settings = cfg.get("settings", {})
     alerts: List[str] = []
 
@@ -942,15 +943,20 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
                 "updated_at": item["checked_at"],
             }
 
-    save_json(STATE_PATH, state)
-    save_json(
-        REPORT_DIR / "latest_report.json",
-        {"checked_at": now_tw_str(), "count": len(all_items), "items": all_items},
+    heartbeat_min = int(settings.get("heartbeat_interval_minutes") or 0)
+    now_ts = int(time.time())
+    last_hb_ts = int(meta.get("last_heartbeat_ts") or 0)
+    should_heartbeat = (
+        heartbeat_min > 0
+        and not alerts
+        and not force_notify
+        and (now_ts - last_hb_ts) >= heartbeat_min * 60
     )
 
     if alerts:
         msg = "🎮 PS5 / GTA6 手把現貨通知！\n\n" + "\n\n".join(alerts)
-        send_telegram(msg)
+        if send_telegram(msg):
+            meta["last_heartbeat_ts"] = now_ts
     elif force_notify:
         in_stock_items = [x for x in all_items if x["status"] == "IN_STOCK"]
         eligible = []
@@ -970,7 +976,7 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
 
         lines = [
             f"✅ PS5 監控測試通知 ({now_tw_str()})",
-            f"本次巡檢 {len(all_items)} 筆（僅通知可買現貨，已關閉預購通知）",
+            f"本次巡檢 {len(all_items)} 筆（僅通知可買現貨，已開啟每 {heartbeat_min} 分鐘報平安）",
         ]
         if eligible:
             lines.append(f"\n🔥 符合條件的現貨（{len(eligible)} 筆）：")
@@ -982,7 +988,39 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
             lines.append(f"\nℹ️ 其他平台有貨但已自動過濾（{len(filtered)} 筆，平常不會吵你）：")
             lines.extend(filtered[:6])
 
-        send_telegram("\n".join(lines))
+        if send_telegram("\n".join(lines)):
+            meta["last_heartbeat_ts"] = now_ts
+    elif should_heartbeat:
+        ok_platforms = sorted({
+            x["platform"]
+            for x in all_items
+            if x["status"] in ("IN_STOCK", "PREORDER", "OUT_OF_STOCK")
+        })
+        blocked_platforms = sorted({
+            x["platform"] for x in all_items if x["status"] == "BLOCKED"
+        })
+        eligible_cnt = sum(
+            1
+            for x in all_items
+            if x["status"] == "IN_STOCK" and not filter_skip_reason(x, settings)
+        )
+        hb_lines = [
+            f"💚 PS5 雲端監控每小時報平安 ({now_tw_str()})",
+            f"✅ 運作正常（共巡檢 {len(all_items)} 筆，每 30 秒掃描中）",
+            f"• 正常抓貨：{' / '.join(ok_platforms) if ok_platforms else '無'}",
+        ]
+        if blocked_platforms:
+            hb_lines.append(f"• 防護略過：{' / '.join(blocked_platforms)}")
+        hb_lines.append(f"• 符合條件可買現貨：{eligible_cnt} 筆（一有補貨會立刻單獨推播！）")
+        if send_telegram("\n".join(hb_lines)):
+            meta["last_heartbeat_ts"] = now_ts
+
+    state["_meta"] = meta
+    save_json(STATE_PATH, state)
+    save_json(
+        REPORT_DIR / "latest_report.json",
+        {"checked_at": now_tw_str(), "count": len(all_items), "items": all_items},
+    )
 
     return all_items
 
