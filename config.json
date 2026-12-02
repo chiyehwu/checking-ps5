@@ -1,0 +1,205 @@
+{
+  "settings": {
+    "poll_interval_seconds": 30,
+    "github_actions_rounds": 8,
+    "request_timeout_seconds": 15,
+    "notify_on_in_stock": true,
+    "notify_on_preorder": true,
+    "notify_on_price_drop": true,
+    "notify_bundles": false,
+    "max_prices": {
+      "ps5_slim_disc": 21500,
+      "ps5_slim_digital": 19500,
+      "ps5_pro": 29500,
+      "gta6_controller": 3200
+    }
+  },
+  "exclude_keywords": [
+    "保護套",
+    "矽膠套",
+    "護蓋",
+    "外殼",
+    "直立架",
+    "支架",
+    "充電座",
+    "充電線",
+    "傳輸線",
+    "散熱",
+    "防塵",
+    "收納包",
+    "貼膜",
+    "痛貼",
+    "貼紙",
+    "增高帽",
+    "搖桿帽",
+    "外接",
+    "光碟機",
+    "耳機",
+    "攝影機",
+    "遙控器",
+    "二手",
+    "福利品",
+    "租借",
+    "點數",
+    "儲值卡",
+    "替換",
+    "不含光碟",
+    "一般版",
+    "遊戲軟體",
+    "Razer",
+    "PowerA",
+    "CYBER",
+    "DOBE",
+    "良值",
+    "轉接器",
+    "GAME'NIR",
+    "電玩酒吧"
+  ],
+  "bundle_keywords": [
+    "同捆",
+    "同梱",
+    "大禮包",
+    "組合",
+    "套組",
+    "超值組",
+    "雙手把",
+    "雙控",
+    "加購",
+    "附贈",
+    "送遊戲",
+    "搭片",
+    "綁片",
+    "隨機遊戲",
+    "強檔遊戲",
+    "+PS",
+    "+ PS"
+  ],
+  "direct_targets": [
+    {
+      "id": "sony_ps5_slim_disc",
+      "platform": "Sony Store 台灣官網",
+      "adapter": "sony",
+      "category": "ps5_slim_disc",
+      "name": "PS5 Slim 光碟版 (CFI-2118A01)",
+      "url": "https://store.sony.com.tw/product/show/8a818bc39abee3b1019ae7e393340f04"
+    },
+    {
+      "id": "sony_ps5_slim_digital",
+      "platform": "Sony Store 台灣官網",
+      "adapter": "sony",
+      "category": "ps5_slim_digital",
+      "name": "PS5 Slim 數位版 (CFI-2118B01)",
+      "url": "https://store.sony.com.tw/product/show/8a818bc39abee3b1019ae7ff35b30f15"
+    },
+    {
+      "id": "sony_gta6_white",
+      "platform": "Sony Store 台灣官網",
+      "adapter": "sony",
+      "category": "gta6_controller",
+      "name": "PS5 DualSense 手把 (GTA6 白色限量版)",
+      "url": "https://store.sony.com.tw/product/show/8a818bc3a1d7109801a1e850708d0d70"
+    },
+    {
+      "id": "sony_gta6_black",
+      "platform": "Sony Store 台灣官網",
+      "adapter": "sony",
+      "category": "gta6_controller",
+      "name": "PS5 DualSense 手把 (GTA6 黑色限量版)",
+      "url": "https://store.sony.com.tw/product/show/8a818bc3a1d7109801a1e849cdaa0d69"
+    },
+    {
+      "id": "acer_ps5_slim_disc",
+      "platform": "宏碁遊戲",
+      "adapter": "acergaming",
+      "category": "ps5_slim_disc",
+      "name": "PS5 Slim 光碟版 (CFI-2118A01)",
+      "url": "https://www.acergaming.com/product/detail/ZL.A00TZ.1PO-1"
+    },
+    {
+      "id": "acer_ps5_slim_digital",
+      "platform": "宏碁遊戲",
+      "adapter": "acergaming",
+      "category": "ps5_slim_digital",
+      "name": "PS5 Slim 數位版 (CFI-2118B01)",
+      "url": "https://www.acergaming.com/product/detail/ZL.A00TZ.1PQ-1"
+    },
+    {
+      "id": "acer_gta6_black",
+      "platform": "宏碁遊戲",
+      "adapter": "acergaming",
+      "category": "gta6_controller",
+      "name": "PS5 DualSense 手把 (GTA6 黑色限量版)",
+      "url": "https://www.acergaming.com/product/detail/ZL.A00TZ.21H"
+    },
+    {
+      "id": "acer_gta6_white",
+      "platform": "宏碁遊戲",
+      "adapter": "acergaming",
+      "category": "gta6_controller",
+      "name": "PS5 DualSense 手把 (GTA6 白色限量版)",
+      "url": "https://www.acergaming.com/product/detail/ZL.A00TZ.21G"
+    },
+    {
+      "id": "baha_ps5_pro",
+      "platform": "巴哈姆特商城",
+      "adapter": "bahamut",
+      "category": "ps5_pro",
+      "name": "PS5 Pro 台灣專用機",
+      "url": "https://buy.gamer.com.tw/atmItem.php?sn=37915"
+    },
+    {
+      "id": "baha_ps5_slim_disc",
+      "platform": "巴哈姆特商城",
+      "adapter": "bahamut",
+      "category": "ps5_slim_disc",
+      "name": "PS5 Slim 光碟版 (CFI-2118)",
+      "url": "https://buy.gamer.com.tw/atmItem.php?sn=40529"
+    },
+    {
+      "id": "baha_ps5_slim_digital",
+      "platform": "巴哈姆特商城",
+      "adapter": "bahamut",
+      "category": "ps5_slim_digital",
+      "name": "PS5 Slim 數位版 (CFI-2118)",
+      "url": "https://buy.gamer.com.tw/atmItem.php?sn=40530"
+    }
+  ],
+  "discovery_scanners": {
+    "sony_category": {
+      "enabled": true,
+      "url": "https://store.sony.com.tw/category/list/ps-main-acc"
+    },
+    "acergaming_categories": {
+      "enabled": true,
+      "urls": [
+        "https://www.acergaming.com/products/PS5",
+        "https://www.acergaming.com/products/DS_GTA6_Limited"
+      ]
+    },
+    "pchome_keywords": {
+      "enabled": true,
+      "queries": [
+        { "keyword": "PS5 Slim 主機", "category": "ps5_slim_disc" },
+        { "keyword": "PS5 Pro 主機", "category": "ps5_pro" },
+        { "keyword": "DualSense GTA", "category": "gta6_controller" },
+        { "keyword": "DualSense Grand Theft Auto", "category": "gta6_controller" }
+      ]
+    },
+    "bahamut_keywords": {
+      "enabled": true,
+      "queries": [
+        { "keyword": "PS5 Pro", "category": "ps5_pro" },
+        { "keyword": "Grand Theft Auto VI DualSense", "category": "gta6_controller" },
+        { "keyword": "GTA DualSense", "category": "gta6_controller" }
+      ]
+    },
+    "momo_direct_urls": {
+      "enabled": true,
+      "items": []
+    },
+    "tvgame_direct_urls": {
+      "enabled": true,
+      "items": []
+    }
+  }
+}
