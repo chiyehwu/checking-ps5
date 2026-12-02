@@ -3,6 +3,7 @@
     "poll_interval_seconds": 30,
     "github_actions_rounds": 8,
     "request_timeout_seconds": 15,
+    "heartbeat_interval_minutes": 60,
     "notify_on_in_stock": true,
     "notify_on_preorder": false,
     "notify_on_price_drop": true,
