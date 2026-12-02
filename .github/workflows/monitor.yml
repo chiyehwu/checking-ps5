@@ -2,9 +2,9 @@ name: PS5 & GTA6 Controller Stock Monitor
 
 on:
   schedule:
-    # GitHub Actions 支援最快每 5 分鐘觸發一次
+    # 避開整點 0/5 分全球塞車時段，改為每 5 分鐘錯峰觸發（2,7,12...分）
     # 每次觸發內建每 30 秒輪詢 8 輪（約覆蓋 4 分鐘），達成高頻不漏單
-    - cron: '*/5 * * * *'
+    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
   workflow_dispatch:
     inputs:
       rounds:
