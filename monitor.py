@@ -19,6 +19,7 @@ import re
 import sys
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -901,15 +902,28 @@ def status_label(status: str) -> str:
 
 def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, Any]]:
     timeout = cfg.get("settings", {}).get("request_timeout_seconds", 15)
-    session = requests.Session()
+    checkers = [
+        ("Sony Store 台灣官網", check_sony_category),
+        ("宏碁遊戲", check_acergaming),
+        ("巴哈姆特商城", check_bahamut),
+        ("PChome 24h", check_pchome),
+        ("momo 購物網", check_momo),
+        ("普雷伊", check_tvgame),
+    ]
+
+    def _run_checker(label: str, fn: Any) -> List[Dict[str, Any]]:
+        with requests.Session() as session:
+            try:
+                return fn(session, cfg, timeout)
+            except Exception as exc:
+                print(f"[警告] {label} 檢查器發生例外：{exc}")
+                return []
 
     all_items: List[Dict[str, Any]] = []
-    all_items.extend(check_sony_category(session, cfg, timeout))
-    all_items.extend(check_acergaming(session, cfg, timeout))
-    all_items.extend(check_bahamut(session, cfg, timeout))
-    all_items.extend(check_pchome(session, cfg, timeout))
-    all_items.extend(check_momo(session, cfg, timeout))
-    all_items.extend(check_tvgame(session, cfg, timeout))
+    with ThreadPoolExecutor(max_workers=len(checkers)) as pool:
+        futures = [pool.submit(_run_checker, label, fn) for label, fn in checkers]
+        for fut in futures:
+            all_items.extend(fut.result())
 
     state = load_json(STATE_PATH, {})
     meta = state.get("_meta") if isinstance(state.get("_meta"), dict) else {}
@@ -1030,6 +1044,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="PS5 / GTA6 手把跨平台庫存監控")
     parser.add_argument("--rounds", type=int, default=1, help="連續巡檢輪數（例如 GitHub Actions 跑 8 輪）")
     parser.add_argument("--interval", type=int, default=None, help="每輪間隔秒數（預設讀 config.json）")
+    parser.add_argument(
+        "--max-seconds",
+        type=int,
+        default=0,
+        help="本次執行總時間上限秒數（0 表示不限；達上限提前結束以確保 cache 正確寫回）",
+    )
     parser.add_argument("--daemon", action="store_true", help="無限背景常駐循環模式")
     parser.add_argument("--test-notify", action="store_true", help="即使無補貨也發一則測試 Telegram 通知")
     args = parser.parse_args()
@@ -1043,11 +1063,18 @@ def main() -> int:
             run_once(cfg, force_notify=False)
             time.sleep(interval)
     else:
+        start_mono = time.monotonic()
         for i in range(1, args.rounds + 1):
             if args.rounds > 1:
                 print(f"\n--- 第 {i}/{args.rounds} 輪 ---")
             run_once(cfg, force_notify=(args.test_notify and i == 1))
             if i < args.rounds:
+                elapsed = time.monotonic() - start_mono
+                if args.max_seconds > 0 and elapsed + interval >= args.max_seconds:
+                    print(
+                        f"\n[安全收尾] 已執行 {elapsed:.1f} 秒（上限 {args.max_seconds} 秒），提前結束剩餘輪次以確保狀態快取儲存。"
+                    )
+                    break
                 time.sleep(interval)
 
     return 0

@@ -2,15 +2,19 @@ name: PS5 & GTA6 Controller Stock Monitor
 
 on:
   schedule:
-    # 避開整點 0/5 分全球塞車時段，改為每 5 分鐘錯峰觸發（2,7,12...分）
-    # 每次觸發內建每 30 秒輪詢 8 輪（約覆蓋 4 分鐘），達成高頻不漏單
-    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
+    # 備援排程：每 15 分鐘錯峰觸發（GitHub 內建 schedule 對高頻每 5 分鐘容易限流/略過）
+    # 建議搭配外部排程（如 cron-job.org）每 5 分鐘呼叫 workflow_dispatch 以確保準時執行
+    - cron: '2,17,32,47 * * * *'
   workflow_dispatch:
     inputs:
       rounds:
-        description: '本次手動執行要掃描幾輪（預設 1 輪）'
+        description: '本次手動/外部排程執行要掃描幾輪（預設 1 輪，每 5 分鐘排程建議 8 輪）'
         required: false
         default: '1'
+      max_seconds:
+        description: '本次執行時間上限秒數（0 表示不限，預設 260 秒避免超時漏存 cache）'
+        required: false
+        default: '260'
       test_notify:
         description: '是否強制發送一則 Telegram 測試通知'
         type: boolean
@@ -24,7 +28,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -45,6 +49,7 @@ jobs:
           key: ps5-state-${{ github.run_id }}
           restore-keys: |
             ps5-state-
+          save-always: true
 
       - name: Run PS5 stock monitor
         env:
@@ -57,7 +62,7 @@ jobs:
             if [ "${{ inputs.test_notify }}" = "true" ]; then
               EXTRA="--test-notify"
             fi
-            python monitor.py --rounds "${{ inputs.rounds }}" --interval 30 $EXTRA
+            python monitor.py --rounds "${{ inputs.rounds }}" --interval 30 --max-seconds "${{ inputs.max_seconds }}" $EXTRA
           else
-            python monitor.py --rounds 8 --interval 30
+            python monitor.py --rounds 8 --interval 30 --max-seconds 260
           fi
