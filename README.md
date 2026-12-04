@@ -31,7 +31,18 @@
    - `TELEGRAM_CHAT_ID`：貼上你的 Chat ID
    - （可選）`ACERGAMING_COOKIE`：一般商品免填即可監控
 4. 點進上方 **Actions** 分頁 → 選擇 **PS5 & GTA6 Controller Stock Monitor** → 按 **Run workflow**（可勾選 `test_notify` 立即收到測試推播！）。
-5. 之後 GitHub 就會每 5 分鐘自動啟動、每 30 秒連續掃描 8 輪，**電腦關機也會 24 小時在雲端幫你搶盯庫存**！
+5. **（強烈建議）解決 GitHub 內建 `schedule` 延遲／漏觸發問題**：GitHub Actions 免費內建排程對高頻 cron 經常延遲數小時，建議改用免費的 [cron-job.org](https://cron-job.org/) 每 5 分鐘呼叫 GitHub `workflow_dispatch` API（不會被 `schedule` 限流）：
+   - 在 GitHub 建立一組 **Fine-grained Personal Access Token**（只勾選此 Repo，Repository permissions → **Actions: Read and write**）。
+   - 在 `cron-job.org` 新增排程（每 5 分鐘一次）：
+     - **URL**：`https://api.github.com/repos/chiyehwu/checking-ps5/actions/workflows/monitor.yml/dispatches`
+     - **Request method**：`POST`
+     - **Headers**：
+       - `Authorization`: `Bearer <你的_PAT>`
+       - `Accept`: `application/vnd.github+json`
+       - `X-GitHub-Api-Version`: `2022-11-28`
+       - `Content-Type`: `application/json`
+     - **Body**：`{"ref":"main","inputs":{"rounds":"8","max_seconds":"260"}}`
+   - 這樣就能穩定每 5 分鐘啟動、每 30 秒掃描，並在每小時準時收到 Telegram 報平安！
 
 ---
 
