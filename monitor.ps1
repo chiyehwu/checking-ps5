@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     PS5 Slim / PS5 Pro / PS5 GTA 6 手把 跨平台庫存與價格監控（Windows 原生零相依 PowerShell 版）
 .DESCRIPTION
@@ -584,6 +584,7 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
 
     $nowUnix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $hbMin = if ($cfg.settings.heartbeat_interval_minutes) { [int]$cfg.settings.heartbeat_interval_minutes } else { 0 }
+    $hbLabel = if ($hbMin -gt 0 -and ($hbMin % 60 -eq 0)) { "$([int]($hbMin / 60)) 小時" } else { "$hbMin 分鐘" }
     $lastHb = if ($state['_meta'] -and $state['_meta'].last_heartbeat_ts) { [long]$state['_meta'].last_heartbeat_ts } else { 0 }
     $shouldHb = ($hbMin -gt 0) -and ($alerts.Count -eq 0) -and (-not $forceNotify) -and (($nowUnix - $lastHb) -ge ($hbMin * 60))
 
@@ -611,7 +612,7 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
         }
         $lines = @(
             "PS5 監控測試通知 ($nowStr)",
-            "本次巡檢 $($all.Count) 筆（僅通知可買現貨，已開啟每 $hbMin 分鐘報平安）"
+            "本次巡檢 $($all.Count) 筆（僅通知可買現貨，已開啟每 $hbLabel 報平安）"
         )
         if ($eligible.Count -gt 0) {
             $lines += "`n符合條件的現貨（$($eligible.Count) 筆）："
@@ -628,7 +629,7 @@ function Invoke-CheckRound($cfg, [bool]$forceNotify) {
         $okPlats = @($all | Where-Object { $_.status -in @('IN_STOCK', 'PREORDER', 'OUT_OF_STOCK') } | Select-Object -ExpandProperty platform -Unique)
         $blkPlats = @($all | Where-Object { $_.status -eq 'BLOCKED' } | Select-Object -ExpandProperty platform -Unique)
         $hbLines = @(
-            "PS5 雲端監控每小時報平安 ($nowStr)",
+            "PS5 雲端監控每 $hbLabel 報平安 ($nowStr)",
             "運作正常（共巡檢 $($all.Count) 筆，每 30 秒掃描中）",
             "• 正常抓貨：$($okPlats -join ' / ')"
         )
