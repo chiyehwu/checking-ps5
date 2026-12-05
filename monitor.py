@@ -958,6 +958,11 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
             }
 
     heartbeat_min = int(settings.get("heartbeat_interval_minutes") or 0)
+    hb_label = (
+        f"{heartbeat_min // 60} 小時"
+        if heartbeat_min > 0 and heartbeat_min % 60 == 0
+        else f"{heartbeat_min} 分鐘"
+    )
     now_ts = int(time.time())
     last_hb_ts = int(meta.get("last_heartbeat_ts") or 0)
     should_heartbeat = (
@@ -990,7 +995,7 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
 
         lines = [
             f"✅ PS5 監控測試通知 ({now_tw_str()})",
-            f"本次巡檢 {len(all_items)} 筆（僅通知可買現貨，已開啟每 {heartbeat_min} 分鐘報平安）",
+            f"本次巡檢 {len(all_items)} 筆（僅通知可買現貨，已開啟每 {hb_label} 報平安）",
         ]
         if eligible:
             lines.append(f"\n🔥 符合條件的現貨（{len(eligible)} 筆）：")
@@ -1019,7 +1024,7 @@ def run_once(cfg: Dict[str, Any], force_notify: bool = False) -> List[Dict[str, 
             if x["status"] == "IN_STOCK" and not filter_skip_reason(x, settings)
         )
         hb_lines = [
-            f"💚 PS5 雲端監控每小時報平安 ({now_tw_str()})",
+            f"💚 PS5 雲端監控每 {hb_label} 報平安 ({now_tw_str()})",
             f"✅ 運作正常（共巡檢 {len(all_items)} 筆，每 30 秒掃描中）",
             f"• 正常抓貨：{' / '.join(ok_platforms) if ok_platforms else '無'}",
         ]

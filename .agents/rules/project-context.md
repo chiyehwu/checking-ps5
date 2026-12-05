@@ -17,7 +17,7 @@
     - `ps5_slim_digital`: ≤ NT$21,000
     - `ps5_pro`: ≤ NT$29,500
     - `gta6_controller`: ≤ NT$3,200
-  - **每小時報平安（Heartbeat）**：`heartbeat_interval_minutes: 60`（透過 `state.json` 的 `_meta.last_heartbeat_ts` 搭配 GitHub Actions cache 控管；若有符合條件的現貨會立刻單獨推播，不需等整點）
+  - **每 6 小時報平安（Heartbeat）**：`heartbeat_interval_minutes: 360`（透過 `state.json` 的 `_meta.last_heartbeat_ts` 搭配 GitHub Actions cache 控管；若有符合條件的現貨會立刻單獨推播，不需等報平安時間）
   - **訊息格式要求**：每則通知都必須明確標示**平台名稱、商品名稱、價格、庫存數與直達購買網址**。
 
 ## 2. 六大平台實測狀態
